@@ -3,3 +3,5 @@ uvicorn==0.54.0
 
 langchain-openai==1.7.3
 python-dotenv==1.2.4
+
+deepagents==0.7.32
