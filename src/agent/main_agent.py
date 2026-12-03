@@ -1,4 +1,5 @@
 from deepagents import create_deep_agent
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from src.agent.config import create_chat_model
 from src.agent.tools.product_tools import (
@@ -8,7 +9,7 @@ from src.agent.tools.product_tools import (
 )
 
 
-def create_mall_agent():
+def create_mall_agent(*, checkpointer: BaseCheckpointSaver | None = None):
     return create_deep_agent(
         model=create_chat_model(),
         system_prompt=(
@@ -23,4 +24,5 @@ def create_mall_agent():
             "区分商品未找到与查询失败。目前无法查询实时库存或订单。"
         ),
         tools=[get_product_detail, search_products, compare_product_budget],
+        checkpointer=checkpointer,
     )
