@@ -1,7 +1,7 @@
 import httpx
 from langchain_core.tools import tool
 
-from src.integrations.mall_product import fetch_product_detail
+from src.integrations.mall_product import fetch_product_detail, fetch_product_page
 
 
 @tool
@@ -32,3 +32,27 @@ async def get_product_detail(spu_id: int) -> dict:
         "name": detail.get("name", ""),
         "skus": detail.get("skus", []),
     }
+
+@tool
+async def search_products(keyword: str) -> dict:
+    """按商品名称或型号搜索候选商品，最多返回 5 条。"""
+    keyword = keyword.strip()
+    if not keyword:
+        return {"status": "error", "message": "请提供商品名称或型号。"}
+
+    try:
+        # 默认 size=5，所以最多返回 5 条
+        page = await fetch_product_page(keyword)
+    except (httpx.HTTPError, RuntimeError):
+        return {"status": "error", "message": "商品搜索暂时失败，请稍后重试。"}
+
+    products = []
+    for item in page["records"]:
+        min_price_fen = item["minPrice"] if item.get("minSkuId") is not None else None
+        products.append({
+            "spu_id": item["id"],
+            "name": item["name"],
+            "min_price_fen": min_price_fen,
+        })
+
+    return {"status": "ok", "total": page["total"], "products": products}
