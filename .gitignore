@@ -5,3 +5,5 @@ __pycache__/
 .env
 agent_workspace/
 .langgraph_api/
+
+/data/chat_checkpoints.sqlite*

@@ -2,17 +2,15 @@ import logging
 from collections.abc import AsyncIterator
 from uuid import uuid4
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from langchain_core.messages import AIMessageChunk
-from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel, Field, UUID4
 
 from src.agent.main_agent import create_mall_agent
 
 router = APIRouter(prefix="/api/agent")
 logger = logging.getLogger(__name__)
-_chat_checkpointer = InMemorySaver()
 _active_threads: set[str] = set()
 
 
@@ -22,7 +20,7 @@ class ChatRequest(BaseModel):
 
 
 @router.post("/chat", response_class=EventSourceResponse)
-async def chat(body: ChatRequest) -> AsyncIterator[ServerSentEvent]:
+async def chat(body: ChatRequest, request: Request) -> AsyncIterator[ServerSentEvent]:
     thread_id = str(body.thread_id or uuid4())
     if thread_id in _active_threads:
         yield ServerSentEvent(
@@ -36,7 +34,7 @@ async def chat(body: ChatRequest) -> AsyncIterator[ServerSentEvent]:
     config = {"configurable": {"thread_id": thread_id}}
 
     try:
-        agent = create_mall_agent(checkpointer=_chat_checkpointer)
+        agent = create_mall_agent(checkpointer=request.app.state.chat_checkpointer)
         async for chunk, metadata in agent.astream(
             inputs,
             config=config,
