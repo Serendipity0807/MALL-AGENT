@@ -2,8 +2,12 @@ from deepagents import create_deep_agent
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.store.base import BaseStore
 
-from src.agent.tools.preference_tools import ShoppingContext, read_shopping_preferences
 from src.agent.config import create_chat_model
+from src.agent.tools.preference_tools import (
+    ShoppingContext,
+    read_shopping_preferences,
+    save_shopping_preferences,
+)
 from src.agent.tools.product_tools import (
     compare_product_budget,
     get_product_detail,
@@ -17,8 +21,16 @@ def create_mall_agent(
     store: BaseStore | None = None,
 ):
     tools = [get_product_detail, search_products, compare_product_budget]
+    interrupt_on = None
     if store is not None:
         tools.append(read_shopping_preferences)
+        if checkpointer is not None:
+            tools.append(save_shopping_preferences)
+            interrupt_on = {
+                "save_shopping_preferences": {
+                    "allowed_decisions": ["approve", "reject"],
+                },
+            }
 
     return create_deep_agent(
         model=create_chat_model(),
@@ -33,9 +45,12 @@ def create_mall_agent(
             "价格缺失时说明无法比较。"
             "区分商品未找到与查询失败。目前无法查询实时库存或订单。"
             "用户询问已保存的购物偏好时，若 read_shopping_preferences 可用，调用它并根据结果回答。"
+            "用户明确要求保存预算和商品类别时，若保存工具可用，调用它。"
+            "根据工具的实际结果说明是否保存，人工拒绝后结束本次保存。"
         ),
         tools=tools,
         checkpointer=checkpointer,
         store=store,
         context_schema=ShoppingContext if store is not None else None,
+        interrupt_on=interrupt_on,
     )
