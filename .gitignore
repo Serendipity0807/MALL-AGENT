@@ -7,3 +7,5 @@ agent_workspace/
 .langgraph_api/
 
 /data/chat_checkpoints.sqlite*
+
+/data/shopping_preferences.sqlite*

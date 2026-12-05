@@ -19,12 +19,13 @@ def create_mall_agent(
     *,
     checkpointer: BaseCheckpointSaver | None = None,
     store: BaseStore | None = None,
+    allow_preference_saves: bool = True,
 ):
     tools = [get_product_detail, search_products, compare_product_budget]
     interrupt_on = None
     if store is not None:
         tools.append(read_shopping_preferences)
-        if checkpointer is not None:
+        if checkpointer is not None and allow_preference_saves:
             tools.append(save_shopping_preferences)
             interrupt_on = {
                 "save_shopping_preferences": {

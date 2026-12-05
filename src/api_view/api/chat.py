@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, UUID4
 
 from src.agent.main_agent import create_mall_agent
 from src.integrations.mall_user import fetch_current_user_id
+from src.agent.tools.preference_tools import ShoppingContext
 
 router = APIRouter(prefix="/api/agent")
 logger = logging.getLogger(__name__)
@@ -72,12 +73,19 @@ async def chat(
     config = {"configurable": {"thread_id": checkpoint_thread_id}}
 
     try:
-        agent = create_mall_agent(checkpointer=request.app.state.chat_checkpointer)
+        store = request.app.state.preference_store if user_id is not None else None
+        context = ShoppingContext(user_id=user_id) if user_id is not None else None
+        agent = create_mall_agent(
+            checkpointer=request.app.state.chat_checkpointer,
+            store=store,
+            allow_preference_saves=False,
+        )
         async for chunk, metadata in agent.astream(
             inputs,
             config=config,
             stream_mode="messages",
             version="v1",
+            context=context,
         ):
             if metadata.get("langgraph_node") != "model":
                 continue
