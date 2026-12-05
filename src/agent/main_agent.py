@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from deepagents import FilesystemPermission, create_deep_agent
+from deepagents import FilesystemPermission, SubAgent, create_deep_agent
 from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.store.base import BaseStore
@@ -18,6 +18,19 @@ from src.agent.tools.product_tools import (
 )
 
 SKILLS_DIR = Path(__file__).resolve().parent / "skills"
+
+PRODUCT_COMPARISON_AGENT: SubAgent = {
+    "name": "product-comparison",
+    "description": "比较两件或更多商城商品的规格、当前价格或预算适配情况。",
+    "system_prompt": (
+        "你是商城商品对比助手。先读取 /skills/product-comparison/SKILL.md，再按技能调用工具。"
+        "以委派里提供的商品、预算和比较目标为准。遇到名称歧义或缺少关键信息时，说明需要确认什么。"
+        "向主 Agent 返回商品名、SPU ID、规格、当前价格和预算判断，标明金额单位。"
+    ),
+    "tools": [search_products, get_product_detail, compare_product_budget],
+    "skills": ["/skills/"],
+    "interrupt_on": {},
+}
 
 def create_mall_agent(
     *,
@@ -48,7 +61,8 @@ def create_mall_agent(
         model=create_chat_model(),
         system_prompt=(
             "你是数码商城的购物助手，请用中文简洁回答，并根据工具结果作答。"
-            "用户要求比较多件商品时，先读取 product-comparison 技能，再按技能调用工具。"
+            "用户要求比较多件商品时，通过 task 委派给 product-comparison 子 Agent。"
+            "委派时带上商品名称或 SPU ID、用户给出的预算和比较目标。收到结果后据实回答。"
             "其他商品查询中，用户只提供名称或型号时，先调用 search_products。"
             "有多个候选时，列出名称和 SPU ID，请用户指定。"
             "需要查询时，使用用户提供的 SPU ID 或唯一候选的 spu_id。"
@@ -67,7 +81,7 @@ def create_mall_agent(
         context_schema=ShoppingContext if store is not None else None,
         interrupt_on=interrupt_on,
         backend=backend,
-        skills=["/skills/"],
+        subagents=[PRODUCT_COMPARISON_AGENT],
         permissions=[
             FilesystemPermission(
                 operations=["write"],
