@@ -86,6 +86,19 @@ async def chat_approval(
         async for event in events:
             yield event
 
+def has_comparison_task(update: dict) -> bool:
+    model_update = update.get("model")
+    if not isinstance(model_update, dict):
+        return False
+
+    for message in model_update.get("messages", []) or []:
+        for call in getattr(message, "tool_calls", []):
+            if (
+                call["name"] == "task"
+                and call["args"].get("subagent_type") == "product-comparison"
+            ):
+                return True
+    return False
 
 async def _stream_chat(
     body: ChatRequest | ApprovalRequest,
@@ -146,22 +159,35 @@ async def _stream_chat(
 
         if inputs is not None:
             async with aclosing(
-                agent.astream(
-                    inputs,
-                    config=config,
-                    stream_mode="messages",
-                    version="v1",
-                    context=context,
-                )
+                    agent.astream(
+                        inputs,
+                        config=config,
+                        stream_mode=["messages", "updates"],
+                        version="v2",
+                        context=context,
+                    )
             ) as chunks:
-                async for chunk, metadata in chunks:
-                    if metadata.get("langgraph_node") != "model":
+                async for part in chunks:
+                    if part["ns"]:
                         continue
-                    if isinstance(chunk, AIMessageChunk) and chunk.text:
-                        yield ServerSentEvent(
-                            event="token",
-                            data={"content": chunk.text, "source": "main"},
-                        )
+
+                    if part["type"] == "updates":
+                        if has_comparison_task(part["data"]):
+                            yield ServerSentEvent(
+                                event="progress",
+                                data={"message": "已委派给商品对比助手，正在查询和比较。"},
+                            )
+                        continue
+
+                    if part["type"] == "messages":
+                        chunk, metadata = part["data"]
+                        if metadata.get("langgraph_node") != "model":
+                            continue
+                        if isinstance(chunk, AIMessageChunk) and chunk.text:
+                            yield ServerSentEvent(
+                                event="token",
+                                data={"content": chunk.text, "source": "main"},
+                            )
             if user_id is not None:
                 pending = (await agent.aget_state(config)).interrupts
 

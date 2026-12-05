@@ -6,7 +6,7 @@ async def fetch_product_detail(
     base_url: str = "http://127.0.0.1:8080",
 ) -> dict | None:
     """根据 SPU ID 查询商品详情。商品不存在时返回 None。"""
-    async with httpx.AsyncClient(base_url=base_url, timeout=5.0) as client:
+    async with httpx.AsyncClient(base_url=base_url, timeout=5.0, trust_env=False) as client:
         response = await client.get(f"/api/v1/product/{spu_id}")
         response.raise_for_status()
         payload = response.json()
@@ -30,7 +30,7 @@ async def fetch_product_page(
         base_url: str = "http://127.0.0.1:8080",
 ) -> dict:
     """按商品名称关键词查询一页商品。"""
-    async with httpx.AsyncClient(base_url=base_url, timeout=5.0) as client:
+    async with httpx.AsyncClient(base_url=base_url, timeout=5.0, trust_env=False) as client:
         response = await client.get(
             "/api/v1/product/page",
             params={"kw": keyword, "page": page, "size": size},

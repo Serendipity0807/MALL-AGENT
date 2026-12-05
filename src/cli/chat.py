@@ -50,6 +50,8 @@ def stream_reply(client: httpx.Client, path: str, body: dict) -> dict | None:
                     raise RuntimeError("返回的审批状态不完整。")
                 print()
                 return pending
+            elif event_type == "progress":
+                print(f"\n[{data['message']}]", flush=True)
 
     raise RuntimeError("连接在收到 done 前结束。")
 
