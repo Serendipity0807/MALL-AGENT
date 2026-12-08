@@ -12,8 +12,9 @@ from pydantic import BaseModel, Field, UUID4
 from langgraph.types import Command
 
 from src.agent.main_agent import create_mall_agent
-from src.integrations.mall_user import fetch_current_user_id
+from src.agent.tools.cart_tools import make_read_cart_tool
 from src.agent.tools.preference_tools import ShoppingContext
+from src.integrations.mall_user import fetch_current_user_id
 
 router = APIRouter(prefix="/api/agent")
 logger = logging.getLogger(__name__)
@@ -44,8 +45,9 @@ async def resolve_chat_user(request: Request) -> str | None:
     if not token.isascii() or not token.isprintable():
         raise HTTPException(status_code=401, detail="请提供有效的 Bearer token。")
 
+    authorization = f"Bearer {token}"
     try:
-        return await fetch_current_user_id(f"Bearer {token}")
+        user_id = await fetch_current_user_id(authorization)
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         if status in (401, 403):
@@ -55,6 +57,9 @@ async def resolve_chat_user(request: Request) -> str | None:
         raise HTTPException(status_code=502, detail="商城身份服务返回异常。") from exc
     except (httpx.RequestError, RuntimeError) as exc:
         raise HTTPException(status_code=502, detail="商城身份服务暂时不可用。") from exc
+
+    request.state.mall_authorization = authorization
+    return user_id
 
 
 async def require_chat_user(
@@ -122,10 +127,16 @@ async def _stream_chat(
     try:
         store = request.app.state.preference_store if user_id is not None else None
         context = ShoppingContext(user_id=user_id) if user_id is not None else None
+        read_cart_tool = (
+            make_read_cart_tool(request.state.mall_authorization)
+            if user_id is not None
+            else None
+        )
         agent = create_mall_agent(
             checkpointer=request.app.state.chat_checkpointer,
             store=store,
             allow_preference_saves=user_id is not None,
+            read_cart_tool=read_cart_tool,
         )
         pending = (
             (await agent.aget_state(config)).interrupts if user_id is not None else ()
