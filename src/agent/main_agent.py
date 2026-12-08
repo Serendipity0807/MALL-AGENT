@@ -39,20 +39,25 @@ def create_mall_agent(
     store: BaseStore | None = None,
     allow_preference_saves: bool = True,
     read_cart_tool: BaseTool | None = None,
+    add_cart_tool: BaseTool | None = None,
 ):
     tools = [get_product_detail, search_products, compare_product_budget]
     if read_cart_tool is not None:
         tools.append(read_cart_tool)
-    interrupt_on = None
+    interrupt_on = {}
     if store is not None:
         tools.append(read_shopping_preferences)
         if checkpointer is not None and allow_preference_saves:
             tools.append(save_shopping_preferences)
-            interrupt_on = {
-                "save_shopping_preferences": {
-                    "allowed_decisions": ["approve", "reject"],
-                },
+            interrupt_on["save_shopping_preferences"] = {
+                "allowed_decisions": ["approve", "reject"],
             }
+
+    if add_cart_tool is not None and checkpointer is not None:
+        tools.append(add_cart_tool)
+        interrupt_on[add_cart_tool.name] = {
+            "allowed_decisions": ["approve", "reject"],
+        }
 
     backend = CompositeBackend(
         default=StateBackend(),
@@ -79,12 +84,15 @@ def create_mall_agent(
             "用户明确要求保存预算和商品类别时，若保存工具可用，调用它。"
             "根据工具的实际结果说明是否保存，人工拒绝后结束本次保存。"
             "用户要求查看购物车时，若 read_cart 可用，调用它。需要登录时，请提示用户登录商城。"
+            "用户要求加购时，若 add_to_cart 可用，先确认具体 SKU 和增加件数，再调用它。"
+            "需要登录时，请提示用户登录商城。"
+            "人工拒绝后结束本次加购。写入结果不确定时，提示用户查询购物车核对数量。"
         ),
         tools=tools,
         checkpointer=checkpointer,
         store=store,
         context_schema=ShoppingContext if store is not None else None,
-        interrupt_on=interrupt_on,
+        interrupt_on=interrupt_on or None,
         backend=backend,
         subagents=[PRODUCT_COMPARISON_AGENT],
         permissions=[

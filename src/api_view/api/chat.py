@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, UUID4
 from langgraph.types import Command
 
 from src.agent.main_agent import create_mall_agent
-from src.agent.tools.cart_tools import make_read_cart_tool
+from src.agent.tools.cart_tools import make_read_cart_tool, make_add_cart_tool
 from src.agent.tools.preference_tools import ShoppingContext
 from src.integrations.mall_user import fetch_current_user_id
 
@@ -127,16 +127,17 @@ async def _stream_chat(
     try:
         store = request.app.state.preference_store if user_id is not None else None
         context = ShoppingContext(user_id=user_id) if user_id is not None else None
-        read_cart_tool = (
-            make_read_cart_tool(request.state.mall_authorization)
-            if user_id is not None
-            else None
-        )
+        read_cart_tool = add_cart_tool = None
+        if user_id is not None:
+            authorization = request.state.mall_authorization
+            read_cart_tool = make_read_cart_tool(authorization)
+            add_cart_tool = make_add_cart_tool(authorization)
         agent = create_mall_agent(
             checkpointer=request.app.state.chat_checkpointer,
             store=store,
             allow_preference_saves=user_id is not None,
             read_cart_tool=read_cart_tool,
+            add_cart_tool=add_cart_tool,
         )
         pending = (
             (await agent.aget_state(config)).interrupts if user_id is not None else ()
@@ -157,7 +158,7 @@ async def _stream_chat(
             if body.decision == "approve" and len(actions) != 1:
                 yield ServerSentEvent(
                     event="error",
-                    data={"message": "请拒绝这批保存请求，再发起单项保存。"},
+                    data={"message": "请拒绝这批请求，再发起一次单项操作。"},
                 )
                 return
 
